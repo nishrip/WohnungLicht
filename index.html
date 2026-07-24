@@ -18,94 +18,165 @@
       transition: opacity 0.3s ease;
     }
   </style>
+  <style> /* Gemini Loading example */
+  #loaderOverlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background-color: #1a1a1a;
+    color: #ffffff;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 9999;
+    transition: opacity 0.5s ease;
+    font-family: sans-serif;
+  }
+
+  /* Simple CSS Spinner */
+  .spinner {
+    width: 50px;
+    height: 50px;
+    border: 5px solid rgba(255, 255, 255, 0.2);
+    border-top: 5px solid #ffffff;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin-bottom: 16px;
+  }
+
+  @keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+</style>
 </head>
 <body>
+  
+  <!-- Loading Overlay Gemini-->
+<div id="loaderOverlay">
+  <div class="spinner"></div>
+  <p id="loaderText">Loading Panoramas... (0%)</p>
+</div>
+  
   <div id="container">
     <div id="fadeOverlay"></div>
   </div>
 
   <script>
     const container = document.getElementById('container');
-    const fadeOverlay = document.getElementById('fadeOverlay');
+  const fadeOverlay = document.getElementById('fadeOverlay');
+  const loaderOverlay = document.getElementById('loaderOverlay');
+  const loaderText = document.getElementById('loaderText');
 
-    const viewer = new PANOLENS.Viewer({
-      container: container,
-      controlBar: true,
-      autoHideInfospot: false
-    });
+  const viewer = new PANOLENS.Viewer({
+    container: container,
+    controlBar: true,
+    autoHideInfospot: false
+  });
 
-    const camera = viewer.getCamera();
+  const camera = viewer.getCamera();
 
-    // Neue Panorama-Pfade (18 Stück)
-    const panoramaPaths = [];
-    for (let i = 1; i <= 18; i++) {
-      panoramaPaths.push(`pano (${i}).jpg`);
+  const panoramaPaths = [];
+  for (let i = 1; i <= 18; i++) {
+    panoramaPaths.push(`pano (${i}).jpg`);
+  }
+
+  const panoramas = [];
+  const loader = new THREE.TextureLoader();
+  let loadedCount = 0;
+  let initialLoaded = false;
+
+  function hideLoader() {
+    if (loaderOverlay) {
+      loaderOverlay.style.opacity = '0';
+      setTimeout(() => {
+        loaderOverlay.style.display = 'none';
+      }, 500); // Wait for fade transition
+    }
+  }
+
+  function onTextureLoad(texture, index) {
+    const pano = new PANOLENS.ImagePanorama(texture.image.src);
+    panoramas[index] = pano;
+    viewer.add(pano);
+    loadedCount++;
+
+    // Update loader text progress
+    const percent = Math.round((loadedCount / panoramaPaths.length) * 100);
+    if (loaderText) {
+      loaderText.textContent = `Loading Panoramas... (${percent}%)`;
     }
 
-    const panoramas = [];
-    const loader = new THREE.TextureLoader();
-    let loadedCount = 0;
+    // Reveal the viewer immediately once the FIRST panorama is ready
+    if (index === 0 && !initialLoaded) {
+      initialLoaded = true;
+      viewer.setPanorama(panoramas[0]);
+      viewer.tweenControlCenter(new THREE.Vector3(10, 0, 1), 0);
+      hideLoader();
+    }
 
-    function onTextureLoad(texture, index) {
-      const pano = new PANOLENS.ImagePanorama(texture.image.src);
-      panoramas[index] = pano;
-      loadedCount++;
-
-      if (loadedCount === panoramaPaths.length) {
+    // When all are done loading, set up hotspots/links
+    if (loadedCount === panoramaPaths.length) {
+      if (typeof setupHotspots === 'function') {
         setupHotspots();
-        viewer.add(...panoramas);
-        viewer.setPanorama(panoramas[0]); // Start mit dem ersten Panorama
-        viewer.tweenControlCenter(new THREE.Vector3(10, 0, 1), 0);
       }
     }
+  }
 
-    function preloadPanorama(index) {
-      loader.load(
-        panoramaPaths[index],
-        texture => onTextureLoad(texture, index),
-        undefined,
-        err => console.error(`Failed to load ${panoramaPaths[index]}:`, err)
-      );
-    }
+  function preloadPanorama(index) {
+    loader.load(
+      panoramaPaths[index],
+      texture => onTextureLoad(texture, index),
+      undefined,
+      err => {
+        console.error(`Failed to load ${panoramaPaths[index]}:`, err);
+        loadedCount++; // Increment so progress doesn't get stuck on error
+      }
+    );
+  }
 
-    for (let i = 0; i < panoramaPaths.length; i++) {
-      preloadPanorama(i);
-    }
+  // Start preloading
+  for (let i = 0; i < panoramaPaths.length; i++) {
+    preloadPanorama(i);
+  }
 
-    function switchPanorama(hotspot, targetPanorama, correspondingTargetHotspot) {
-      viewer.tweenControlCenter(new THREE.Vector3(hotspot.position.x, 0, hotspot.position.z), 1000, TWEEN.Easing.Quadratic.InOut);
+  function switchPanorama(hotspot, targetPanorama, correspondingTargetHotspot) {
+    viewer.tweenControlCenter(new THREE.Vector3(hotspot.position.x, 0, hotspot.position.z), 1000, TWEEN.Easing.Quadratic.InOut);
 
-      const startFov = camera.fov;
-      const zoomDuration = 1000;
-      let startTime = null;
+    const startFov = camera.fov;
+    const zoomDuration = 1000;
+    let startTime = null;
 
-      function animateZoom(time) {
-        if (!startTime) startTime = time;
-        const elapsed = time - startTime;
-        const progress = Math.min(elapsed / zoomDuration, 1);
-        camera.fov = startFov + (30 - startFov) * progress;
-        camera.updateProjectionMatrix();
+    function animateZoom(time) {
+      if (!startTime) startTime = time;
+      const elapsed = time - startTime;
+      const progress = Math.min(elapsed / zoomDuration, 1);
+      camera.fov = startFov + (30 - startFov) * progress;
+      camera.updateProjectionMatrix();
 
-        if (progress < 1) {
-          requestAnimationFrame(animateZoom);
-        } else {
-          fadeOverlay.style.opacity = 1;
+      if (progress < 1) {
+        requestAnimationFrame(animateZoom);
+      } else {
+        fadeOverlay.style.opacity = 1;
+
+        setTimeout(() => {
+          viewer.setPanorama(targetPanorama);
+          viewer.tweenControlCenter(new THREE.Vector3(10, 0, 1), 0);
+          camera.fov = startFov;
+          camera.updateProjectionMatrix();
 
           setTimeout(() => {
-            viewer.setPanorama(targetPanorama);
-            viewer.tweenControlCenter(new THREE.Vector3(10, 0, 1), 0);
-            camera.fov = startFov;
-            camera.updateProjectionMatrix();
-
-            setTimeout(() => {
-              fadeOverlay.style.opacity = 0;
-            }, 300);
-          }, 500);
-        }
+            fadeOverlay.style.opacity = 0;
+          }, 300);
+        }, 500);
       }
-
-      requestAnimationFrame(animateZoom);
     }
+
+    requestAnimationFrame(animateZoom);
+  }
 
 function setupHotspots() {
   // ---------------- Panorama 1 ----------------
