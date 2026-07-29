@@ -123,9 +123,10 @@
       if (typeof setupHotspots === 'function') {
         setupHotspots();
         // Force the active panorama to refresh and render the newly attached hotspots
-        if (viewer.panorama) {
-          viewer.panorama.toggleInfospotVisiblity(true);
-          viewer.setPanorama(viewer.panorama);
+        const activePano = viewer.panorama;
+    if (activePano) {
+      viewer.panorama = null; // Bypasses the internal "lp !== ep" check
+      viewer.setPanorama(activePano);
         }
       }
     }
