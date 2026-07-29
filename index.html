@@ -122,6 +122,11 @@
     if (loadedCount === panoramaPaths.length) {
       if (typeof setupHotspots === 'function') {
         setupHotspots();
+        // Force the active panorama to refresh and render the newly attached hotspots
+        if (viewer.panorama) {
+          viewer.panorama.toggleInfospotVisiblity(true);
+          viewer.setPanorama(viewer.panorama);
+        }
       }
     }
   }
@@ -177,7 +182,7 @@
 
     requestAnimationFrame(animateZoom);
   }
-
+    
 function setupHotspots() {
   // ---------------- Panorama 1 ----------------
   const spot1to2 = new PANOLENS.Infospot(250, 'Hotspot1.png');
